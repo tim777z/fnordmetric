@@ -23,7 +23,18 @@ namespace http {
 HTTPInputStream::HTTPInputStream(
     InputStream* input_stream) :
     input_(input_stream),
-    state_(HTTP_STATE_METHOD) {}
+    state_(HTTP_STATE_METHOD),
+    header_bytes_read_(0) {}
+
+namespace {
+static const size_t kMaxMethodBytes = 16;
+static const size_t kMaxUriBytes = 8192;
+static const size_t kMaxVersionBytes = 16;
+static const size_t kMaxHeaderKeyBytes = 256;
+static const size_t kMaxHeaderValBytes = 8192;
+static const size_t kMaxHeaderCount = 100;
+static const size_t kMaxHeaderBytesTotal = 64 * 1024;
+}
 
 HTTPInputStream::~HTTPInputStream() {
 }
@@ -37,30 +48,31 @@ void HTTPInputStream::readStatusLine(
     std::string* url,
     std::string* version) {
   while (state_ == HTTP_STATE_METHOD) {
-    readNextByte(method);
+    readNextByte(method, kMaxMethodBytes);
   }
 
   while (state_ == HTTP_STATE_URI) {
-    readNextByte(url);
+    readNextByte(url, kMaxUriBytes);
   }
 
   while (state_ == HTTP_STATE_VERSION) {
-    readNextByte(version);
+    readNextByte(version, kMaxVersionBytes);
   }
 }
 
 void HTTPInputStream::readHeaders(
     std::vector<std::pair<std::string, std::string>>* target) {
-  std::pair<std::string, std::string>* cur_header;
-
   while (state_ == HTTP_STATE_HKEY || state_ == HTTP_STATE_HVAL) {
-    if (target->size() == 0 || 
+    if (target->size() == 0 ||
         (state_ == HTTP_STATE_HKEY && target->back().second.size() > 0)) {
+      if (target->size() >= kMaxHeaderCount) {
+        RAISE(kParseError, "too many HTTP headers");
+      }
       target->emplace_back("", "");
     }
 
     while (state_ == HTTP_STATE_HKEY) {
-      readNextByte(&target->back().first);
+      readNextByte(&target->back().first, kMaxHeaderKeyBytes);
       std::transform(
           target->back().first.begin(),
           target->back().first.end(),
@@ -69,16 +81,20 @@ void HTTPInputStream::readHeaders(
     }
 
     while (state_ == HTTP_STATE_HVAL) {
-      readNextByte(&target->back().second);
+      readNextByte(&target->back().second, kMaxHeaderValBytes);
     }
   }
 }
 
-void HTTPInputStream::readNextByte(std::string* target) {
+void HTTPInputStream::readNextByte(std::string* target, size_t max_len) {
   char byte;
 
   if (!input_->readNextByte(&byte)) {
     RAISE(kRuntimeError, "unexpected EOF while reading HTTP header");
+  }
+
+  if (++header_bytes_read_ > kMaxHeaderBytesTotal) {
+    RAISE(kParseError, "HTTP header section too large");
   }
 
   switch (byte) {
@@ -140,6 +156,10 @@ void HTTPInputStream::readNextByte(std::string* target) {
 
   if (byte == ' ' && target->size() == 0) {
     return;
+  }
+
+  if (target->size() >= max_len) {
+    RAISE(kParseError, "HTTP header field too large");
   }
 
   *target += byte;

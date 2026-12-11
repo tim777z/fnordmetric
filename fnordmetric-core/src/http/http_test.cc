@@ -120,3 +120,31 @@ TEST_CASE(HTTPTest, PopulateHTTPResponseFromHTTP1dot0KeepaliveRequest, [] () {
   EXPECT_EQ(response.getVersion(), "HTTP/1.0");
   EXPECT_EQ(response.getHeader("Connection"), "keep-alive");
 });
+
+TEST_CASE(HTTPTest, RejectInvalidContentLength, [] () {
+  auto req = "POST /x HTTP/1.1\r\n"
+             "Content-Length: nope\r\n"
+             "\r\n";
+
+  StringInputStream is(req);
+  HTTPInputStream http_is(&is);
+  HTTPRequest request;
+
+  EXPECT_EXCEPTION("invalid Content-Length header", ([&request, &http_is] () {
+    request.readFromInputStream(&http_is);
+  }));
+});
+
+TEST_CASE(HTTPTest, RejectOversizedContentLength, [] () {
+  auto req = "POST /x HTTP/1.1\r\n"
+             "Content-Length: 999999999\r\n"
+             "\r\n";
+
+  StringInputStream is(req);
+  HTTPInputStream http_is(&is);
+  HTTPRequest request;
+
+  EXPECT_EXCEPTION("invalid Content-Length", ([&request, &http_is] () {
+    request.readFromInputStream(&http_is);
+  }));
+});
