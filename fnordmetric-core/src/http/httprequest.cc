@@ -9,6 +9,8 @@
  */
 #include <fnordmetric/http/httprequest.h>
 #include <fnordmetric/http/httpinputstream.h>
+#include <fnordmetric/util/runtimeexception.h>
+#include <stdexcept>
 
 namespace fnord {
 namespace http {
@@ -63,9 +65,14 @@ void HTTPRequest::readFromInputStream(HTTPInputStream* input) {
   if (content_length_header.size() > 0) {
     try {
       content_length = std::stoi(content_length_header);
-    } catch (std::exception e){
-      /* invalid content length */
+    } catch (const std::exception&) {
+      RAISE(kParseError, "invalid Content-Length header");
     }
+  }
+
+  static const int kMaxRequestBodyBytes = 10 * 1024 * 1024; /* 10MB */
+  if (content_length < 0 || content_length > kMaxRequestBodyBytes) {
+    RAISE(kParseError, "invalid Content-Length: %i", content_length);
   }
 
   if (content_length > 0) {

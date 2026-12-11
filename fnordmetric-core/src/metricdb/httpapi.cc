@@ -16,6 +16,8 @@
 #include <fnordmetric/sql/backends/csv/csvbackend.h>
 #include <fnordmetric/sql/backends/mysql/mysqlbackend.h>
 #include <fnordmetric/sql/backends/postgres/postgresbackend.h>
+#include <stdexcept>
+#include <cmath>
 
 namespace fnordmetric {
 namespace metricdb {
@@ -145,8 +147,14 @@ void HTTPAPI::insertSample(
   double sample_value;
   try {
     sample_value = std::stod(value_str);
-  } catch (std::exception& e) {
-    response->addBody("error: invalid value: " + value_str);
+  } catch (const std::exception&) {
+    response->addBody("error: invalid value");
+    response->setStatus(http::kStatusBadRequest);
+    return;
+  }
+
+  if (!std::isfinite(sample_value)) {
+    response->addBody("error: value must be finite");
     response->setStatus(http::kStatusBadRequest);
     return;
   }
@@ -284,13 +292,35 @@ void HTTPAPI::executeQuery(
   int width = -1;
   std::string width_param;
   if (util::URI::getParam(params, "width", &width_param)) {
-    width = std::stoi(width_param);
+    try {
+      width = std::stoi(width_param);
+    } catch (const std::exception&) {
+      response->setStatus(http::kStatusBadRequest);
+      response->addBody("error: invalid width");
+      return;
+    }
+    if (width < 0 || width > 4096) {
+      response->setStatus(http::kStatusBadRequest);
+      response->addBody("error: width out of range");
+      return;
+    }
   }
 
   int height = -1;
   std::string height_param;
   if (util::URI::getParam(params, "height", &height_param)) {
-    height = std::stoi(height_param);
+    try {
+      height = std::stoi(height_param);
+    } catch (const std::exception&) {
+      response->setStatus(http::kStatusBadRequest);
+      response->addBody("error: invalid height");
+      return;
+    }
+    if (height < 0 || height > 4096) {
+      response->setStatus(http::kStatusBadRequest);
+      response->addBody("error: height out of range");
+      return;
+    }
   }
 
   try {
@@ -302,7 +332,7 @@ void HTTPAPI::executeQuery(
         width,
         height);
 
-  } catch (util::RuntimeException e) {
+  } catch (const util::RuntimeException& e) {
     response->clearBody();
 
     util::JSONOutputStream json(std::move(output_stream));

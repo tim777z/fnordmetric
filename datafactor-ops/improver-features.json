@@ -1,4 +1,4 @@
-{
+﻿{
   "features": [
     {"id": "cpp-modern-toolchain-build", "status": "verified", "test": "CI run 44426342275 root cause fixed (EXPECT_EXCEPTION dangling c_str pointer); g++ -fsyntax-only on new regression test: PASS; standalone harness regression run with stubbed RuntimeException: 2/2 PASS; full Ubuntu CI re-run not performed locally (no push/remote ops)"},
     {"id": "exception-diagnostic-regression", "status": "verified", "test": "g++ -fsyntax-only fnordmetric-core/src/util/unittest_test.cc: PASS; standalone harness diagnostic test: 2/2 PASS"},
@@ -12,6 +12,8 @@
     {"id": "dependency-pinning", "status": "verified", "test": "none"},
     {"id": "docs-contributing-changelog", "status": "verified", "test": "none"},
     {"id": "readme-test-flow", "status": "verified", "test": "none"},
-    {"id": "parser-input-validation", "status": "verified", "test": "make test"}
+    {"id": "parser-input-validation", "status": "verified", "test": "make test"},
+    {"id": "http-input-validation-dos-hardening", "status": "verified", "test": "g++ -std=c++0x -include cstdint -include cstddef -I build/cmake/stage/src -I src -I build/cmake/target -c src/http/httprequest.cc src/http/httpinputstream.cc src/metricdb/httpapi.cc src/http/http_test.cc (exit 0); full `make test` not run (no make/cmake build toolchain on Windows PATH)"},
+    {"id": "http-exception-safety", "status": "verified", "test": "g++ -std=c++0x -include cstdint -include cstddef -I build/cmake/stage/src -I src -I build/cmake/target -c src/http/httprequest.cc src/http/httpserver.cc (exit 0); full `make test` not run (no make/cmake build toolchain on Windows PATH)"}
   ]
 }

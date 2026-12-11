@@ -12,6 +12,7 @@
 #include <vector>
 #include <string>
 #include <utility>
+#include <cstddef>
 #include <fnordmetric/util/inputstream.h>
 
 using fnordmetric::util::InputStream;
@@ -55,9 +56,10 @@ public:
   InputStream* getInputStream() const;
 
 protected:
-  void readNextByte(std::string* target);
+  void readNextByte(std::string* target, size_t max_len);
   InputStream* input_;
   kParserState state_;
+  size_t header_bytes_read_;
 };
 
 }

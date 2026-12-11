@@ -15,6 +15,7 @@
 #include <fnordmetric/http/httpresponse.h>
 #include <fnordmetric/util/runtimeexception.h>
 #include <fnordmetric/util/wallclock.h>
+#include <exception>
 #include <netinet/in.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -111,12 +112,15 @@ void HTTPServer::handleConnection(int fd) const {
       }
 
       response.populateFromRequest(request);
-    } catch (RuntimeException e) {
+    } catch (const RuntimeException& e) {
       keepalive = false;
-      response.setStatus(kStatusNotFound);
+      response.setStatus(kStatusBadRequest);
       response.addHeader("Connection", "close");
       response.addBody("Bad Request");
-      e.debugPrint(); // FIXPAUL
+      // Security: do not reflect internal exception details to the client.
+      if (fnordmetric::env()->verbose()) {
+        e.debugPrint();
+      }
     }
 
     bool handled = false;
@@ -127,12 +131,21 @@ void HTTPServer::handleConnection(int fd) const {
           break;
         }
       }
-    } catch (RuntimeException e) {
+    } catch (const RuntimeException& e) {
       keepalive = false;
       response.setStatus(kStatusInternalServerError);
       response.addHeader("Connection", "close");
       response.addBody("Internal Server Error");
-      e.debugPrint(); // FIXPAUL
+      // Security: log server-side; never expose internals to clients.
+      e.debugPrint();
+    } catch (const std::exception& e) {
+      keepalive = false;
+      response.setStatus(kStatusInternalServerError);
+      response.addHeader("Connection", "close");
+      response.addBody("Internal Server Error");
+      if (fnordmetric::env()->verbose()) {
+        fnordmetric::env()->logger()->printf("ERROR", "Unhandled exception: %s", e.what());
+      }
     }
 
     if (!handled) {
